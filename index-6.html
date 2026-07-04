@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>じゃんけん</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#F3E3CC" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="じゃんけん" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: radial-gradient(circle at 15% 0%, #FDF3E7 0%, #F3E3CC 55%, #E9D3AE 100%);
+    font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', serif;
+    color: #2C2A25;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 36px 16px 60px;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  h1 { font-size: clamp(28px, 7vw, 46px); margin: 0; font-weight: 700; letter-spacing: 0.06em; }
+  #score { font-size: 13px; color: #8C6A4F; margin: 10px 0 26px; }
+
+  @keyframes popIn {
+    0% { transform: scale(0.4) translateY(10px); opacity: 0; }
+    60% { transform: scale(1.08) translateY(-2px); opacity: 1; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+  }
+  .bubble-pop { animation: popIn 0.28s ease-out; }
+
+  .battle {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 40px;
+    width: 100%;
+    max-width: 480px;
+    margin: 56px 0 30px;
+    min-height: 200px;
+  }
+  .bubble {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translate(-50%, -100%);
+    border-radius: 14px;
+    padding: 8px 14px;
+    font-size: 13px;
+    white-space: normal;
+    text-align: center;
+    max-width: min(80vw, 280px);
+    width: max-content;
+    z-index: 2;
+    display: none;
+  }
+  .bubble.show { display: block; }
+  .bubble-stall { background: #FFFDF8; border: 2px solid #2C2A25; box-shadow: 2px 2px 0 #2C2A25; }
+  .bubble-taunt { background: #FFF3D6; border: 2px solid #B4332A; color: #B4332A; font-weight: 700; box-shadow: 2px 2px 0 #B4332A; }
+  .bubble::after {
+    content: "";
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+  }
+  .bubble-stall::after { border-top: 8px solid #2C2A25; }
+  .bubble-taunt::after { border-top: 8px solid #B4332A; }
+
+  .side { text-align: center; position: relative; }
+  .card-slot {
+    width: 112px; height: 148px;
+    border-radius: 10px;
+    border: 3px solid #2C2A25;
+    background: #FBF8F0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 34px;
+    margin: 0 auto;
+    box-shadow: 0 4px 0 #2C2A25;
+  }
+  .card-slot.hidden-face {
+    background: repeating-linear-gradient(135deg, #C7402F 0 8px, #B4332A 8px 16px);
+    color: transparent;
+  }
+  .side-label { font-size: 12px; margin-top: 8px; color: #5A5548; }
+  .vs { font-size: 20px; color: #B4332A; font-weight: 700; margin-top: 45px; }
+
+  #resultWrap { min-height: 50px; margin-bottom: 20px; }
+  #resultStamp {
+    font-size: 20px; font-weight: 700; color: #B4332A;
+    border: 3px solid #B4332A; border-radius: 999px;
+    padding: 6px 22px; transform: rotate(-4deg);
+    display: none; background: rgba(255,255,255,0.5);
+  }
+  #resultStamp.show { display: inline-block; }
+
+  #selectPrompt { font-size: 15px; color: #5A5548; margin-bottom: 14px; letter-spacing: 0.1em; }
+  #cardRow { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; align-items: center; }
+  #cardRow.hide, #selectPrompt.hide { display: none; }
+
+  .card-btn {
+    width: 80px; height: 106px;
+    border-radius: 10px;
+    border: 2px solid #2C2A25;
+    background: #FBF8F0;
+    cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 3px 0 #2C2A25;
+    transition: transform 0.15s ease;
+    font-family: inherit;
+  }
+  .card-btn:active { transform: translateY(1px); }
+  .card-btn .glyph { font-size: 26px; line-height: 1; }
+  .card-btn .label { font-size: 11px; margin-top: 4px; letter-spacing: 0.1em; }
+
+  #stallingNote { font-size: 13px; color: #8C7A4F; display: none; }
+  #stallingNote.show { display: block; }
+
+  #againBtn {
+    margin-top: 6px;
+    background: #2C2A25; color: #FBF8F0; border: none;
+    border-radius: 999px; padding: 10px 28px; font-size: 13px;
+    letter-spacing: 0.15em; cursor: pointer; box-shadow: 0 3px 0 #14120F;
+    display: none; font-family: inherit;
+  }
+  #againBtn.show { display: inline-block; }
+
+  svg { display: block; }
+</style>
+</head>
+<body>
+
+<div style="text-align:center; margin-bottom:10px;">
+  <h1>じゃんけん</h1>
+</div>
+<div id="score">あなたの成績：0勝0敗</div>
+
+<div class="battle">
+  <div id="bubbleStall" class="bubble bubble-stall bubble-pop"></div>
+  <div id="bubbleTaunt" class="bubble bubble-taunt bubble-pop"></div>
+
+  <div class="side">
+    <div id="playerCard" class="card-slot hidden-face">?</div>
+    <div class="side-label">あなた</div>
+  </div>
+  <div class="vs">勝負</div>
+  <div class="side">
+    <div id="cpuCard" class="card-slot">?</div>
+    <div class="side-label">わたし</div>
+  </div>
+</div>
+
+<div id="resultWrap">
+  <div id="resultStamp" class="bubble-pop">あなたの敗け</div>
+</div>
+
+<div id="selectPrompt">さあ、どれを選ぶ？</div>
+<div id="cardRow"></div>
+<div id="stallingNote">伏せたカードをセットしました。相手が悩み中…</div>
+<button id="againBtn">もう一度挑む</button>
+
+<script>
+const RPS_HANDS = [
+  { key: "gu", label: "グー", glyph: "✊", beats: "choki" },
+  { key: "choki", label: "チョキ", glyph: "✌️", beats: "pa" },
+  { key: "pa", label: "パー", glyph: "🖐️", beats: "gu" },
+];
+const PROVOKE_CARD = { key: "fu", label: "fu●k", glyph: null };
+const CARDS = [...RPS_HANDS, PROVOKE_CARD];
+const CARD_MAP = Object.fromEntries(CARDS.map(c => [c.key, c]));
+
+const PUNCH_GLYPH = "👊💢";
+const PUNCH_LINE = "生意気だぞてめえ";
+
+const MIDDLE_FINGER_SVG = `
+<svg width="26" height="26" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+  <path d="M9 22c0-3 2.2-5 5-5h2v-1.5c0-2 1.6-3.5 3.5-3.5s3.5 1.5 3.5 3.5V17h2c2.8 0 5 2 5 5v6c0 4-3 7-7 7h-6c-4.5 0-8-3.5-8-8v-5z"
+    fill="#FFCC4D" stroke="#9B7A1F" stroke-width="1.4" stroke-linejoin="round"/>
+  <rect x="17" y="3" width="7" height="22" rx="3.5" fill="#FFCC4D" stroke="#9B7A1F" stroke-width="1.4"/>
+  <path d="M13 22v6M27 22v6" stroke="#E8A916" stroke-width="1.3" stroke-linecap="round"/>
+  <path d="M19 6c0 5-0.5 12-0.5 16" stroke="#FFE28A" stroke-width="1.6" stroke-linecap="round"/>
+  <ellipse cx="14.5" cy="25" rx="2.6" ry="1.6" fill="#FFE28A" opacity="0.8"/>
+</svg>`;
+
+function cardGlyphHTML(key, size) {
+  if (key === "fu") return MIDDLE_FINGER_SVG.replace('width="26" height="26"', `width="${size}" height="${size}"`);
+  return `<span style="font-size:${size}px">${CARD_MAP[key].glyph}</span>`;
+}
+
+function winningHandAgainst(playerKey) {
+  if (playerKey === "fu") return "punch";
+  return RPS_HANDS.find(c => c.beats === playerKey).key;
+}
+
+const STALL_LINES = [
+  "何かな〜？","分からないなぁ〜","負けちゃうかもな〜","うーん、悩むね〜","どうしよっかな〜",
+  "君の手、透けて見えるような…見えないような…","ドキドキするね〜","ふふ、まだ決めてないよ〜",
+  "さあ、どうする？","ちょっと待ってね〜",
+];
+const TAUNT_LINES = [
+  "あれれ？勝っちゃったぞ","え、また勝っちゃった…すごいや自分","ごめんね、実力だから",
+  "君、じゃんけん向いてないんじゃない？","次はもっと頑張ってね（笑）",
+];
+
+function pickRandom(arr, n) {
+  const copy = [...arr];
+  const out = [];
+  for (let i = 0; i < n && copy.length; i++) {
+    const idx = Math.floor(Math.random() * copy.length);
+    out.push(copy.splice(idx, 1)[0]);
+  }
+  return out;
+}
+
+// --- 状態 ---
+let losses = 0;
+let processing = false;
+let timers = [];
+
+const scoreEl = document.getElementById("score");
+const playerCardEl = document.getElementById("playerCard");
+const cpuCardEl = document.getElementById("cpuCard");
+const bubbleStallEl = document.getElementById("bubbleStall");
+const bubbleTauntEl = document.getElementById("bubbleTaunt");
+const resultStampEl = document.getElementById("resultStamp");
+const selectPromptEl = document.getElementById("selectPrompt");
+const cardRowEl = document.getElementById("cardRow");
+const stallingNoteEl = document.getElementById("stallingNote");
+const againBtnEl = document.getElementById("againBtn");
+
+function clearTimers() {
+  timers.forEach(clearTimeout);
+  timers = [];
+}
+
+function renderCardRow() {
+  cardRowEl.innerHTML = "";
+  CARDS.forEach(c => {
+    const btn = document.createElement("button");
+    btn.className = "card-btn";
+    btn.innerHTML = `<span class="glyph">${cardGlyphHTML(c.key, 26)}</span><span class="label">${c.label}</span>`;
+    btn.addEventListener("click", () => choose(c.key));
+    cardRowEl.appendChild(btn);
+  });
+}
+
+function showBubble(el, text) {
+  el.classList.remove("show");
+  // 再アニメーションのため一旦リフロー
+  void el.offsetWidth;
+  el.textContent = text;
+  el.classList.add("show");
+}
+function hideBubble(el) {
+  el.classList.remove("show");
+}
+
+function setPhaseSelect() {
+  playerCardEl.className = "card-slot hidden-face";
+  playerCardEl.textContent = "?";
+  cpuCardEl.textContent = "?";
+  hideBubble(bubbleStallEl);
+  hideBubble(bubbleTauntEl);
+  resultStampEl.classList.remove("show");
+  selectPromptEl.classList.remove("hide");
+  cardRowEl.classList.remove("hide");
+  stallingNoteEl.classList.remove("show");
+  againBtnEl.classList.remove("show");
+}
+
+function choose(handKey) {
+  if (processing) return;
+  processing = true;
+  clearTimers();
+
+  playerCardEl.className = "card-slot hidden-face";
+  playerCardEl.textContent = "?";
+  cpuCardEl.textContent = "…";
+  hideBubble(bubbleTauntEl);
+  resultStampEl.classList.remove("show");
+  selectPromptEl.classList.add("hide");
+  cardRowEl.classList.add("hide");
+  stallingNoteEl.classList.add("show");
+  againBtnEl.classList.remove("show");
+
+  const lines = pickRandom(STALL_LINES, 5);
+  const STEP_MS = 1800;
+
+  lines.forEach((line, i) => {
+    const t = setTimeout(() => {
+      showBubble(bubbleStallEl, line);
+    }, STEP_MS * (i + 1));
+    timers.push(t);
+  });
+
+  const finalT = setTimeout(() => {
+    hideBubble(bubbleStallEl);
+    const cpu = winningHandAgainst(handKey);
+
+    cpuCardEl.innerHTML = cpu === "punch" ? PUNCH_GLYPH : cardGlyphHTML(cpu, 34);
+
+    playerCardEl.className = "card-slot";
+    playerCardEl.innerHTML = cardGlyphHTML(handKey, 34);
+
+    const taunt = handKey === "fu" ? PUNCH_LINE : pickRandom(TAUNT_LINES, 1)[0];
+    showBubble(bubbleTauntEl, taunt);
+
+    resultStampEl.classList.add("show");
+    stallingNoteEl.classList.remove("show");
+    againBtnEl.classList.add("show");
+
+    losses += 1;
+    scoreEl.textContent = `あなたの成績：0勝${losses}敗`;
+    processing = false;
+  }, STEP_MS * (lines.length + 1));
+  timers.push(finalT);
+}
+
+againBtnEl.addEventListener("click", () => {
+  processing = false;
+  clearTimers();
+  setPhaseSelect();
+});
+
+renderCardRow();
+setPhaseSelect();
+
+// PWA用 Service Worker登録
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("service-worker.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
